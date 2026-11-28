@@ -87,6 +87,18 @@ class SimpleLoginError(Exception):
     """Raised when the SimpleLogin API returns an error or delivery fails."""
 
 
+class SimpleLoginBadRequestError(SimpleLoginError):
+    """A 400 from the API: the request itself is invalid, not the service.
+
+    Contacts (``get_or_create_contact``) return 400 for a recipient SimpleLogin
+    refuses. The adapter must map that to an input error, not an outage.
+    """
+
+    def __init__(self, message: str, status_code: int = 400) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+
+
 class SimpleLoginClient:
     """SimpleLogin API client with integrated SMTP delivery.
 
@@ -224,6 +236,8 @@ class SimpleLoginClient:
                 f"/aliases/{alias_id}/contacts", {"contact": f"<{email_address}>"}
             )
         except HTTPError as e:
+            if e.status_code == 400:
+                raise SimpleLoginBadRequestError(str(e), e.status_code) from e
             raise SimpleLoginError(str(e)) from e
 
         logger.debug(

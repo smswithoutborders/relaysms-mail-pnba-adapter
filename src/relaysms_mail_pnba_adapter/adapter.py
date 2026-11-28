@@ -32,6 +32,7 @@ from relaysms_mail_pnba_adapter.random_alias_store import RandomAliasStore
 from relaysms_mail_pnba_adapter.simplelogin import (
     AliasResponse,
     Attachment,
+    SimpleLoginBadRequestError,
     SimpleLoginClient,
     SimpleLoginError,
     SMTPConfig,
@@ -208,8 +209,8 @@ def _expiry(value: object) -> datetime | None:
 def _upstream() -> Iterator[None]:
     """Map SimpleLogin, Authy and SMTP failures to UpstreamError.
 
-    An Authy 400 becomes InvalidParamsError instead: Authy sends it for an invalid
-    phone number, or a channel it has no device for.
+    An Authy 400 or a SimpleLogin 400 becomes InvalidParamsError: those are
+    invalid inputs (bad phone/channel or rejected recipient), not outages.
     """
     try:
         yield
@@ -219,5 +220,7 @@ def _upstream() -> Iterator[None]:
         if e.status_code == HTTPStatus.BAD_REQUEST:
             raise InvalidParamsError(str(e)) from e
         raise UpstreamError(str(e)) from e
+    except SimpleLoginBadRequestError as e:
+        raise InvalidParamsError(str(e)) from e
     except (SimpleLoginError, smtplib.SMTPException, OSError) as e:
         raise UpstreamError(str(e)) from e
